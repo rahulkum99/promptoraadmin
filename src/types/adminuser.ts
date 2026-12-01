@@ -421,6 +421,58 @@ export type AdminBlogPost = {
   };
 };
 
+export type CollectionVisibility = "private" | "pending" | "public";
+
+export type AdminCollection = {
+  id: string;
+  name: string;
+  description: string;
+  visibility: CollectionVisibility;
+  is_official: boolean;
+  is_featured: boolean;
+  published_at: string | null;
+  prompt_count?: number;
+  cover_thumbnail_url: string | null;
+  created_at: string;
+  updated_at: string;
+  owner_name?: string;
+  owner_email?: string;
+};
+
+export type AdminCollectionPrompt = {
+  id: string;
+  title?: string;
+  slug?: string;
+  thumbnail_url?: string | null;
+  preview_image?: string | null;
+};
+
+export type AdminCollectionItem = {
+  id: string;
+  created_at: string;
+  prompt: AdminCollectionPrompt;
+};
+
+export type AdminCollectionDetail = AdminCollection & {
+  owner_name: string;
+  owner_email: string;
+  items: AdminCollectionItem[];
+};
+
+export type AdminCollectionCreateBody = {
+  name: string;
+  description?: string;
+  visibility?: "private" | "public";
+  is_featured?: boolean;
+};
+
+export type AdminCollectionPatchBody = {
+  name?: string;
+  description?: string;
+  visibility?: "private" | "public";
+  is_featured?: boolean;
+};
+
 export type NotificationType =
   | "generation_completed"
   | "credits"

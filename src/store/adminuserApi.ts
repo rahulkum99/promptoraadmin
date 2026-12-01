@@ -15,6 +15,10 @@ import {
 } from "@/store/authSlice";
 import type {
   AdminBlogPost,
+  AdminCollection,
+  AdminCollectionCreateBody,
+  AdminCollectionDetail,
+  AdminCollectionPatchBody,
   AdminBroadcastRequest,
   AdminBroadcastResult,
   AdminCategory,
@@ -247,6 +251,7 @@ export const adminUserApi = createApi({
     "Transactions",
     "Generations",
     "Blog",
+    "Collections",
   ],
   endpoints: (builder) => ({
     // -----------------------------------------------------------------------
@@ -1273,6 +1278,111 @@ export const adminUserApi = createApi({
       invalidatesTags: ["Blog", "Dashboard"],
     }),
 
+    getAdminCollections: builder.query<
+      ApiSuccess<AdminCollection[]>,
+      {
+        page?: number;
+        page_size?: number;
+        search?: string;
+        visibility?: string;
+        official?: boolean | string;
+        featured?: boolean | string;
+      }
+    >({
+      query: (filters) => ({
+        url: "collections/",
+        params: cleanParams(filters),
+      }),
+      providesTags: ["Collections"],
+    }),
+
+    getAdminCollection: builder.query<ApiSuccess<AdminCollectionDetail>, string>({
+      query: (id) => `collections/${encodeURIComponent(id)}/`,
+      providesTags: ["Collections"],
+    }),
+
+    createAdminCollection: builder.mutation<
+      ApiSuccess<AdminCollection>,
+      AdminCollectionCreateBody
+    >({
+      query: (body) => ({
+        url: "collections/",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Collections"],
+    }),
+
+    updateAdminCollection: builder.mutation<
+      ApiSuccess<AdminCollection>,
+      { id: string; body: AdminCollectionPatchBody }
+    >({
+      query: ({ id, body }) => ({
+        url: `collections/${encodeURIComponent(id)}/`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["Collections"],
+    }),
+
+    deleteAdminCollection: builder.mutation<ApiSuccess<null>, string>({
+      query: (id) => ({
+        url: `collections/${encodeURIComponent(id)}/`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Collections"],
+    }),
+
+    publishAdminCollection: builder.mutation<ApiSuccess<AdminCollection>, string>({
+      query: (id) => ({
+        url: `collections/${encodeURIComponent(id)}/publish/`,
+        method: "POST",
+        body: {},
+      }),
+      invalidatesTags: ["Collections"],
+    }),
+
+    unpublishAdminCollection: builder.mutation<ApiSuccess<AdminCollection>, string>({
+      query: (id) => ({
+        url: `collections/${encodeURIComponent(id)}/unpublish/`,
+        method: "POST",
+        body: {},
+      }),
+      invalidatesTags: ["Collections"],
+    }),
+
+    rejectAdminCollection: builder.mutation<ApiSuccess<AdminCollection>, string>({
+      query: (id) => ({
+        url: `collections/${encodeURIComponent(id)}/reject/`,
+        method: "POST",
+        body: {},
+      }),
+      invalidatesTags: ["Collections"],
+    }),
+
+    addAdminCollectionPrompt: builder.mutation<
+      ApiSuccess<null>,
+      { collectionId: string; promptId: string }
+    >({
+      query: ({ collectionId, promptId }) => ({
+        url: `collections/${encodeURIComponent(collectionId)}/prompts/${encodeURIComponent(promptId)}/`,
+        method: "POST",
+        body: {},
+      }),
+      invalidatesTags: ["Collections"],
+    }),
+
+    removeAdminCollectionPrompt: builder.mutation<
+      ApiSuccess<null>,
+      { collectionId: string; promptId: string }
+    >({
+      query: ({ collectionId, promptId }) => ({
+        url: `collections/${encodeURIComponent(collectionId)}/prompts/${encodeURIComponent(promptId)}/`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Collections"],
+    }),
+
     broadcastAdminNotification: builder.mutation<
       ApiSuccess<AdminBroadcastResult>,
       AdminBroadcastRequest
@@ -1349,5 +1459,15 @@ export const {
   useCreateAdminBlogPostMutation,
   useUpdateAdminBlogPostMutation,
   useDeleteAdminBlogPostMutation,
+  useGetAdminCollectionsQuery,
+  useGetAdminCollectionQuery,
+  useCreateAdminCollectionMutation,
+  useUpdateAdminCollectionMutation,
+  useDeleteAdminCollectionMutation,
+  usePublishAdminCollectionMutation,
+  useUnpublishAdminCollectionMutation,
+  useRejectAdminCollectionMutation,
+  useAddAdminCollectionPromptMutation,
+  useRemoveAdminCollectionPromptMutation,
   useBroadcastAdminNotificationMutation,
 } = adminUserApi;

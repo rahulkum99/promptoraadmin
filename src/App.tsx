@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import BillingManagerView from "@/components/admin/BillingManagerView";
+import CollectionsManagerView from "@/components/admin/CollectionsManagerView";
 import CatalogManagerView from "@/components/admin/CatalogManagerView";
 import DashboardView from "@/components/admin/DashboardView";
 import NotificationsView from "@/components/admin/NotificationsView";
@@ -24,6 +25,7 @@ type AdminNavTab =
   | "settings"
   | "upload"
   | "prompts"
+  | "collections"
   | "catalog"
   | "users"
   | "creators"
@@ -218,6 +220,13 @@ export function App() {
           </button>
           <button
             type="button"
+            className={`nav-item ${activeTab === "collections" ? "active" : ""}`}
+            onClick={() => setActiveTab("collections")}
+          >
+            <span>Collections</span>
+          </button>
+          <button
+            type="button"
             className={`nav-item ${activeTab === "catalog" ? "active" : ""}`}
             onClick={() => setActiveTab("catalog")}
           >
@@ -319,6 +328,8 @@ export function App() {
         {activeTab === "prompts" && (
           <PromptsManagerView onOpenUploader={() => setActiveTab("upload")} />
         )}
+
+        {activeTab === "collections" && <CollectionsManagerView />}
 
         {activeTab === "catalog" && <CatalogManagerView />}
 

@@ -44,6 +44,7 @@ const SAMPLE_JSON = `{
   "is_featured": true,
   "is_premium": true,
   "is_mature": false,
+  "is_app": true,
   "status": "published"
 }`;
 
@@ -60,6 +61,7 @@ const SAMPLE_BULK_JSON = `[
     "ai_tool": "GPT Image 1",
     "is_featured": true,
     "is_premium": true,
+    "is_app": true,
     "status": "published"
   },
   {
@@ -74,6 +76,7 @@ const SAMPLE_BULK_JSON = `[
     "ai_tool": "Midjourney v6",
     "is_featured": false,
     "is_premium": false,
+    "is_app": true,
     "status": "published"
   }
 ]`;
@@ -117,6 +120,7 @@ export default function PromptJsonUploader({
   const [formFeatured, setFormFeatured] = useState<boolean>(false);
   const [formPremium, setFormPremium] = useState<boolean>(false);
   const [formMature, setFormMature] = useState<boolean>(false);
+  const [formIsApp, setFormIsApp] = useState<boolean>(true);
   const [formPrivate, setFormPrivate] = useState<boolean>(false);
 
   // Bulk Upload state
@@ -238,6 +242,7 @@ export default function PromptJsonUploader({
           is_featured: formFeatured,
           is_premium: formPremium,
           is_mature: formMature,
+          is_app: formIsApp,
           is_private: formPrivate,
         },
         previewImage,
@@ -452,6 +457,12 @@ export default function PromptJsonUploader({
                   !parsedPreview.is_mature
                     ? "Standard"
                     : ""}
+                </div>
+                <div>
+                  <span className="muted-label">In App:</span>{" "}
+                  <strong>
+                    {parsedPreview.is_app === false ? "No (hidden)" : "Yes"}
+                  </strong>
                 </div>
                 <div>
                   <span className="muted-label">
@@ -712,6 +723,14 @@ export default function PromptJsonUploader({
                 onChange={(e) => setFormMature(e.target.checked)}
               />
               <span>Mature (18+)</span>
+            </label>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={formIsApp}
+                onChange={(e) => setFormIsApp(e.target.checked)}
+              />
+              <span>Show in mobile app (<code>is_app</code>)</span>
             </label>
             <label className="checkbox-row">
               <input

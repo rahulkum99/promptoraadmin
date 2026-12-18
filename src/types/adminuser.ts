@@ -84,6 +84,7 @@ export type PromptJsonPayload = {
   is_featured?: boolean;
   is_premium?: boolean;
   is_mature?: boolean;
+  is_app?: boolean; // default true; false = hidden from the mobile app only
   is_private?: boolean;
   status?: PromptStatusChoice;
   moderation_notes?: string;
@@ -134,6 +135,8 @@ export type AdminPrompt = {
   category: AdminCategory;
   tags: AdminTag[];
   preview_image: string | null;
+  thumbnail_url?: string | null;
+  detail_image_url?: string | null;
   additional_images: AdminPromptImage[];
   aspect_ratio: string;
   ai_tool: string;
@@ -148,6 +151,7 @@ export type AdminPrompt = {
   is_featured: boolean;
   is_premium: boolean;
   is_mature: boolean;
+  is_app: boolean;
   is_private: boolean;
   is_locked: boolean;
   copy_count: number;
@@ -168,6 +172,8 @@ export type BulkPromptActionType =
   | "unfeature"
   | "mark_premium"
   | "unmark_premium"
+  | "hide_from_app"
+  | "show_in_app"
   | "delete";
 
 export type AdminDashboardAnalytics = {

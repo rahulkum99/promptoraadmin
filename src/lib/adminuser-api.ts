@@ -339,6 +339,7 @@ export async function uploadPromptFromFormFields(params: {
   if (fields.is_featured !== undefined) formData.append("is_featured", String(fields.is_featured));
   if (fields.is_premium !== undefined) formData.append("is_premium", String(fields.is_premium));
   if (fields.is_mature !== undefined) formData.append("is_mature", String(fields.is_mature));
+  if (fields.is_app !== undefined) formData.append("is_app", String(fields.is_app));
   if (fields.is_private !== undefined) formData.append("is_private", String(fields.is_private));
   if (fields.status) formData.append("status", fields.status);
   if (fields.moderation_notes) formData.append("moderation_notes", fields.moderation_notes);
@@ -428,6 +429,7 @@ export async function fetchAdminPrompts(
     featured?: boolean | string;
     premium?: boolean | string;
     is_private?: boolean | string;
+    is_app?: boolean | string;
     ordering?: string;
   }
 ) {

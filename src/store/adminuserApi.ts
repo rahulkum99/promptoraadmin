@@ -445,6 +445,9 @@ export const adminUserApi = createApi({
         if (fields.is_mature !== undefined) {
           formData.append("is_mature", String(fields.is_mature));
         }
+        if (fields.is_app !== undefined) {
+          formData.append("is_app", String(fields.is_app));
+        }
         if (fields.is_private !== undefined) {
           formData.append("is_private", String(fields.is_private));
         }
@@ -527,6 +530,7 @@ export const adminUserApi = createApi({
           featured?: boolean | string;
           premium?: boolean | string;
           is_private?: boolean | string;
+          is_app?: boolean | string;
           ordering?: string;
         }
       | undefined

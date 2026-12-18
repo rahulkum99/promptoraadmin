@@ -1,7 +1,9 @@
 import React, { useState } from "react";
+import { getApiOrigin } from "@/lib/adminuser-api";
 import {
   extractRtkError,
   useApproveAdminPromptMutation,
+  useBroadcastAdminNotificationMutation,
   useBulkPromptActionMutation,
   useDeleteAdminPromptBySlugMutation,
   useDeleteAdminPromptImageMutation,
@@ -12,11 +14,122 @@ import {
   useUpdateAdminPromptBySlugMutation,
   useUploadAdminPromptImageMutation,
 } from "@/store/adminuserApi";
-import type { AdminPrompt, BulkPromptActionType } from "@/types/adminuser";
+import type {
+  AdminBroadcastRequest,
+  AdminPrompt,
+  BulkPromptActionType,
+} from "@/types/adminuser";
+import { sanitizeBroadcastRequest } from "@/types/adminuser";
 
 type Props = {
   onOpenUploader: () => void;
 };
+
+const TITLE_MAX = 160;
+const BODY_MAX = 280;
+const SITE_ORIGIN = "https://www.prompivora.com";
+
+function BellIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.5 17a2.5 2.5 0 0 0 5 0"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function truncateCopy(text: string, max: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= max) return trimmed;
+  return `${trimmed.slice(0, max - 1).trimEnd()}…`;
+}
+
+function resolvePreviewImageUrl(raw: string | null | undefined): string | null {
+  if (!raw?.trim()) return null;
+  const value = raw.trim();
+  if (/^https:\/\//i.test(value)) return value;
+  if (value.startsWith("//")) {
+    const protocolRelative = `https:${value}`;
+    return /^https:\/\//i.test(protocolRelative) ? protocolRelative : null;
+  }
+  if (/^http:\/\//i.test(value)) return null;
+  const origin = getApiOrigin().replace(/\/+$/, "");
+  const path = value.startsWith("/") ? value : `/${value}`;
+  const resolved = `${origin}${path}`;
+  return /^https:\/\//i.test(resolved) ? resolved : null;
+}
+
+function promptHasSourceImage(prompt: AdminPrompt): boolean {
+  return Boolean(
+    resolvePreviewImageUrl(prompt.detail_image_url) ||
+      resolvePreviewImageUrl(prompt.thumbnail_url) ||
+      resolvePreviewImageUrl(prompt.preview_image)
+  );
+}
+
+function pickNotificationImageUrl(prompt: AdminPrompt): string | null {
+  // FCM only displays public JPEG/PNG images under 1MB, and Apple wants a file
+  // extension. Original previews are often multi-MB JPEGs; thumbnails are WebP.
+  // The site OG route already serves a ~80KB JPEG at /og/prompt/{slug}.jpg.
+  if (!prompt.slug?.trim() || !promptHasSourceImage(prompt)) return null;
+  return `${SITE_ORIGIN}/og/prompt/${encodeURIComponent(prompt.slug.trim())}.jpg`;
+}
+
+function getPromptNotifyBlockReason(prompt: AdminPrompt): string | null {
+  if (prompt.status !== "published") {
+    return `Cannot notify "${prompt.title}": only published prompts can be promoted.`;
+  }
+  if (prompt.is_private) {
+    return `Cannot notify "${prompt.title}": private prompts cannot be promoted.`;
+  }
+  if (prompt.is_app === false) {
+    return `Cannot notify "${prompt.title}": this prompt is hidden from the mobile app.`;
+  }
+  if (!pickNotificationImageUrl(prompt)) {
+    return `Cannot notify "${prompt.title}": a public https:// image is required.`;
+  }
+  return null;
+}
+
+function buildPromptPromoRequest(
+  prompt: AdminPrompt
+): AdminBroadcastRequest | null {
+  const imageUrl = pickNotificationImageUrl(prompt);
+  if (!imageUrl) return null;
+  const title = truncateCopy(prompt.title || "New prompt", TITLE_MAX);
+  const description = (prompt.description || "").trim();
+  const body = truncateCopy(
+    description || `Explore "${prompt.title}" in Promptora.`,
+    BODY_MAX
+  );
+  return sanitizeBroadcastRequest({
+    title,
+    body,
+    notification_type: "promotional",
+    category: "marketing",
+    image_url: imageUrl,
+    deep_link: `/prompts/${prompt.slug}`,
+    target: "all",
+    payload: { prompt_slug: prompt.slug },
+  });
+}
 
 export default function PromptsManagerView({ onOpenUploader }: Props) {
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +143,7 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
   const [featuredFilter, setFeaturedFilter] = useState<string>("");
   const [premiumFilter, setPremiumFilter] = useState<string>("");
   const [privateFilter, setPrivateFilter] = useState<string>("");
+  const [isAppFilter, setIsAppFilter] = useState<string>("");
   const [ordering, setOrdering] = useState<string>("-created_at");
 
   // Selection for bulk actions
@@ -44,6 +158,9 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
   const [extraImageFile, setExtraImageFile] = useState<File | null>(null);
   const [copyingPromptId, setCopyingPromptId] = useState<string | null>(null);
   const [copiedPromptId, setCopiedPromptId] = useState<string | null>(null);
+  const [togglingAppId, setTogglingAppId] = useState<string | null>(null);
+  const [notifyPrompt, setNotifyPrompt] = useState<AdminPrompt | null>(null);
+  const [sendingNotifyId, setSendingNotifyId] = useState<string | null>(null);
 
   const {
     data: res,
@@ -59,6 +176,7 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
     featured: featuredFilter || undefined,
     premium: premiumFilter || undefined,
     is_private: privateFilter || undefined,
+    is_app: isAppFilter || undefined,
     ordering,
   });
 
@@ -74,12 +192,20 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
   const [uploadExtraImage, { isLoading: isUploadingExtra }] =
     useUploadAdminPromptImageMutation();
   const [deleteExtraImage] = useDeleteAdminPromptImageMutation();
+  const [broadcastNotification, { isLoading: isSendingNotify }] =
+    useBroadcastAdminNotificationMutation();
 
   const prompts = res?.data ?? [];
   const categories = catRes?.data ?? [];
   const meta = res?.meta;
   const displayError =
     error || (queryError ? extractRtkError(queryError).message : null);
+  const notifyRequest = notifyPrompt
+    ? buildPromptPromoRequest(notifyPrompt)
+    : null;
+  const notifyImageUrl = notifyPrompt
+    ? pickNotificationImageUrl(notifyPrompt)
+    : null;
 
   function toggleSelect(id: string) {
     setSelectedIds((prev) =>
@@ -220,6 +346,29 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
     }
   }
 
+  async function handleToggleAppVisibility(prompt: AdminPrompt) {
+    const hide = prompt.is_app !== false;
+    const action = hide ? "hide_from_app" : "show_in_app";
+    setError(null);
+    setFeedback(null);
+    setTogglingAppId(prompt.id);
+    try {
+      await bulkPromptAction({
+        promptIds: [prompt.id],
+        action,
+      }).unwrap();
+      setFeedback(
+        hide
+          ? `Hidden "${prompt.title}" from the mobile app.`
+          : `Showing "${prompt.title}" in the mobile app.`
+      );
+    } catch (err) {
+      setError(extractRtkError(err).message);
+    } finally {
+      setTogglingAppId(null);
+    }
+  }
+
   function populateEditForm(prompt: AdminPrompt) {
     setEditingPrompt(prompt);
     setEditPreviewFile(null);
@@ -240,6 +389,7 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
           is_featured: prompt.is_featured,
           is_premium: prompt.is_premium,
           is_mature: prompt.is_mature,
+          is_app: prompt.is_app,
           is_private: prompt.is_private,
           status: prompt.status,
           moderation_notes: prompt.moderation_notes || "",
@@ -293,6 +443,57 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
       setFeedback("Additional image uploaded.");
     } catch (err) {
       setError(extractRtkError(err).message);
+    }
+  }
+
+  async function openNotifyConfirm(prompt: AdminPrompt) {
+    setError(null);
+    setFeedback(null);
+    let source = prompt;
+    try {
+      const detail = await fetchPromptBySlug(prompt.slug).unwrap();
+      source = detail.data;
+    } catch {
+      source = prompt;
+    }
+    const blockReason = getPromptNotifyBlockReason(source);
+    if (blockReason) {
+      setError(blockReason);
+      return;
+    }
+    setNotifyPrompt(source);
+  }
+
+  async function handleSendPromptNotification() {
+    if (!notifyPrompt) return;
+    const blockReason = getPromptNotifyBlockReason(notifyPrompt);
+    if (blockReason) {
+      setError(blockReason);
+      setNotifyPrompt(null);
+      return;
+    }
+    const request = buildPromptPromoRequest(notifyPrompt);
+    if (!request) {
+      setError(
+        `Cannot notify "${notifyPrompt.title}": a public https:// image is required.`
+      );
+      return;
+    }
+    setError(null);
+    setFeedback(null);
+    setSendingNotifyId(notifyPrompt.id);
+    try {
+      const result = await broadcastNotification(request).unwrap();
+      setFeedback(
+        `Promotional notification sent for "${notifyPrompt.title}" to ${result.data.recipient_count.toLocaleString()} recipient${
+          result.data.recipient_count === 1 ? "" : "s"
+        }.`
+      );
+      setNotifyPrompt(null);
+    } catch (err) {
+      setError(extractRtkError(err).message);
+    } finally {
+      setSendingNotifyId(null);
     }
   }
 
@@ -422,6 +623,19 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
         </select>
 
         <select
+          value={isAppFilter}
+          onChange={(e) => {
+            setPage(1);
+            setIsAppFilter(e.target.value);
+          }}
+          className="form-select"
+        >
+          <option value="">App: Any</option>
+          <option value="true">In App</option>
+          <option value="false">Hidden from App</option>
+        </select>
+
+        <select
           value={ordering}
           onChange={(e) => setOrdering(e.target.value)}
           className="form-select"
@@ -462,6 +676,8 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
               <option value="unfeature">Unfeature</option>
               <option value="mark_premium">Mark Premium</option>
               <option value="unmark_premium">Unmark Premium</option>
+              <option value="hide_from_app">Hide from App</option>
+              <option value="show_in_app">Show in App</option>
               <option value="delete">Delete</option>
             </select>
             <button
@@ -571,6 +787,11 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
                       {prompt.is_private && (
                         <span className="badge badge-archived">Private</span>
                       )}
+                      {prompt.is_app === false && (
+                        <span className="badge badge-archived">
+                          Hidden from App
+                        </span>
+                      )}
                     </div>
                   </td>
                   <td>
@@ -585,6 +806,18 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
                   </td>
                   <td>
                     <div className="btn-group">
+                      <button
+                        type="button"
+                        onClick={() => void openNotifyConfirm(prompt)}
+                        disabled={
+                          sendingNotifyId === prompt.id || isSendingNotify
+                        }
+                        className="btn btn-secondary btn-xs btn-bell"
+                        title="Send promotional notification"
+                        aria-label="Send promotional notification"
+                      >
+                        <BellIcon />
+                      </button>
                       <button
                         type="button"
                         onClick={() => void handleCopyPrompt(prompt)}
@@ -603,6 +836,23 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
                         className="btn btn-secondary btn-xs"
                       >
                         Edit JSON
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleAppVisibility(prompt)}
+                        disabled={togglingAppId === prompt.id}
+                        className="btn btn-secondary btn-xs"
+                        title={
+                          prompt.is_app === false
+                            ? "Show this prompt in the mobile app"
+                            : "Hide this prompt from the mobile app"
+                        }
+                      >
+                        {togglingAppId === prompt.id
+                          ? "Updating..."
+                          : prompt.is_app === false
+                            ? "Show in App"
+                            : "Hide from App"}
                       </button>
                       {prompt.status === "pending" && (
                         <>
@@ -664,6 +914,89 @@ export default function PromptsManagerView({ onOpenUploader }: Props) {
           </div>
         )}
       </div>
+
+      {notifyPrompt && (
+        <div className="modal-backdrop">
+          <div className="modal-panel notify-confirm-panel">
+            <div className="modal-header">
+              <div>
+                <h3 className="admin-card-title">Send promotional push</h3>
+                <p className="admin-card-subtitle">
+                  Broadcasts cannot be recalled. Confirm image, copy, and
+                  deeplink before sending to all active users.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNotifyPrompt(null)}
+                disabled={isSendingNotify}
+                className="btn btn-secondary btn-xs"
+              >
+                Close ✕
+              </button>
+            </div>
+
+            {error && <div className="alert alert-error">{error}</div>}
+
+            <div className="notify-confirm-body">
+              {notifyImageUrl ? (
+                <img
+                  src={notifyImageUrl}
+                  alt={notifyPrompt.title}
+                  className="notify-confirm-image"
+                />
+              ) : null}
+              <div className="notify-confirm-copy">
+                <div className="row-title">
+                  {notifyRequest?.title || notifyPrompt.title}
+                </div>
+                <p className="row-sub">
+                  {notifyRequest?.body || notifyPrompt.description}
+                </p>
+                <div className="notify-confirm-meta">
+                  <div>
+                    <span className="muted-label">Type</span> promotional
+                  </div>
+                  <div>
+                    <span className="muted-label">Audience</span> all active
+                    users
+                  </div>
+                  <div>
+                    <span className="muted-label">Deep link</span>{" "}
+                    <code>
+                      {notifyRequest?.deep_link ||
+                        `/prompts/${notifyPrompt.slug}`}
+                    </code>
+                  </div>
+                  <div>
+                    <span className="muted-label">Image</span>{" "}
+                    <code>{notifyImageUrl || "—"}</code>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="form-actions">
+              <button
+                type="button"
+                onClick={() => setNotifyPrompt(null)}
+                disabled={isSendingNotify}
+                className="btn btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSendPromptNotification()}
+                disabled={isSendingNotify}
+                className="btn btn-primary"
+              >
+                {isSendingNotify ? "Sending..." : "Send to all users"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {editingPrompt && (
         <div className="modal-backdrop">
